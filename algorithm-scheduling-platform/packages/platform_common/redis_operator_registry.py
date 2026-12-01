@@ -146,21 +146,32 @@ for _, instance_id in ipairs(instance_ids) do
                 redis.call('DEL', existing_lease_key)
             end
         end
-        local declared_capacity = tonumber(redis.call('HGET', instance_key, 'declared_capacity') or '0')
+        local declared_capacity = tonumber(
+            redis.call('HGET', instance_key, 'declared_capacity') or '0'
+        )
         local declared_capacity_valid = declared_capacity
             and declared_capacity > 0
             and declared_capacity == math.floor(declared_capacity)
         local capacities = cjson.decode(redis.call('HGET', instance_key, 'capacity_pools') or '{}')
-        local capacity = tonumber(capacities[requested_pool] or capacities['default'] or declared_capacity or '0')
+        -- 未独立声明的池共用默认额度，租约仍保留调用方请求的池名。
+        local counted_pool = capacities[requested_pool] and requested_pool or 'default'
+        local capacity = tonumber(capacities[counted_pool] or declared_capacity or '0')
         local active_leases = 0
         for _, existing_lease_id in ipairs(redis.call('ZRANGE', leases_key, 0, -1)) do
-            local existing_pool = redis.call('HGET', ARGV[6] .. existing_lease_id, 'capacity_pool') or 'default'
-            if existing_pool == requested_pool then
+            local existing_pool = redis.call(
+                'HGET', ARGV[6] .. existing_lease_id, 'capacity_pool'
+            ) or 'default'
+            local existing_counted_pool = capacities[existing_pool] and existing_pool or 'default'
+            if existing_counted_pool == counted_pool then
                 active_leases = active_leases + 1
             end
         end
-        local inflight_by_pool = cjson.decode(redis.call('HGET', instance_key, 'inflight_by_pool') or '{}')
-        local reported_inflight = tonumber(inflight_by_pool[requested_pool] or (requested_pool == 'default' and redis.call('HGET', instance_key, 'inflight') or '0'))
+        local inflight_by_pool = cjson.decode(
+            redis.call('HGET', instance_key, 'inflight_by_pool') or '{}'
+        )
+        local shared_inflight = counted_pool == 'default'
+            and redis.call('HGET', instance_key, 'inflight') or '0'
+        local reported_inflight = tonumber(inflight_by_pool[counted_pool] or shared_inflight)
         if not reported_inflight or reported_inflight < 0
             or reported_inflight ~= math.floor(reported_inflight) then
             reported_inflight = 0

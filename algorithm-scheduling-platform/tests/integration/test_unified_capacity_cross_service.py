@@ -237,6 +237,8 @@ async def _gateway_runtime(
     gateway.state.online_lease_client = OnlineCapacityLeaseClient(
         routed_http,
         control_service_url="http://control.test",
+        acquire_wait_timeout_seconds=0.4,
+        acquire_retry_interval_seconds=0.01,
     )
     async with (
         httpx.AsyncClient(
@@ -645,10 +647,9 @@ async def test_control_reports_heartbeat_difference_and_uses_it_for_admission(
             "vbas-full-0",
             OperatorCode.VBAS,
             "teacher_behavior",
-            "/api/online/vbas/analyze",
+            "/online/vbas/teacher",
             "/ImageDetect/teacher/v1.0.0",
             {
-                "stream_type": "teacher",
                 "ImageList": [
                     {"ImageId": "frame-1", "StoragePath": MINIMAL_PNG_BASE64}
                 ],
@@ -693,9 +694,12 @@ async def test_concurrent_online_http_returns_50301_while_operator_waits(
     unblock = asyncio.Event()
     operator = FastAPI()
 
-    async def wait_inside_operator() -> dict[str, Any]:
+    async def wait_inside_operator(request: Request) -> dict[str, Any]:
         started.set()
         await unblock.wait()
+        if operator_code is OperatorCode.OCR:
+            body = await request.json()
+            return _ocr_response(body["key"][0])
         return {"status": "ok"}
 
     operator.post(operator_path)(wait_inside_operator)
@@ -711,16 +715,21 @@ async def test_concurrent_online_http_returns_50301_while_operator_waits(
         {f"{instance_id}.test": operator},
     ) as (gateway, _, __):
         first_request = asyncio.create_task(gateway.post(gateway_path, json=payload))
-        await asyncio.wait_for(started.wait(), timeout=1)
-        assert redis_registry.list_active_leases(instance_id).active_lease_count == 1
+        try:
+            await asyncio.wait_for(started.wait(), timeout=1)
+            assert redis_registry.list_active_leases(instance_id).active_lease_count == 1
 
-        response = await gateway.post(gateway_path, json=payload)
-        assert response.status_code == 200
-        assert response.json()["code"] == 50301
-        assert redis_registry.list_active_leases(instance_id).active_lease_count == 1
-
-        unblock.set()
-        assert (await first_request).json()["code"] == 0
+            response = await gateway.post(gateway_path, json=payload)
+            assert response.status_code == 200
+            assert response.json()["code"] == 50301
+            assert redis_registry.list_active_leases(instance_id).active_lease_count == 1
+        finally:
+            unblock.set()
+            first_response = await asyncio.wait_for(first_request, timeout=2)
+        if operator_code is OperatorCode.VBAS:
+            assert first_response.json() == {"status": "ok"}
+        else:
+            assert first_response.json()["code"] == 0
 
     assert redis_registry.list_active_leases(instance_id).active_lease_count == 0
 

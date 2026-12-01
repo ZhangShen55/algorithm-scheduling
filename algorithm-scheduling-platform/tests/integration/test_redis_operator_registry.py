@@ -2,6 +2,7 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from pathlib import Path
 from threading import Barrier, Event
 from uuid import uuid4
 
@@ -92,9 +93,75 @@ def test_registration_requires_first_heartbeat_before_routing(
     assert registered.lifecycle is OperatorLifecycle.OFFLINE
     with pytest.raises(CapacityUnavailableError):
         redis_registry.lease("teacher_behavior", 30)
-
     redis_registry.heartbeat("vbas-gpu0", inflight=0, model_ready=True)
     assert redis_registry.lease("teacher_behavior", 30).instance_id == "vbas-gpu0"
+
+
+@pytest.mark.parametrize(
+    ("operator_code", "capability", "port"),
+    [
+        (OperatorCode.ASR_OFFLINE, "asr_offline", 8083),
+        (OperatorCode.ASR_ONLINE, "asr_online", 8084),
+        (OperatorCode.FACEREC, "recognize", 8000),
+        (OperatorCode.OCR, "ocr", 8866),
+        (OperatorCode.PPT_SLICE, "ppt_slice", 9001),
+        (OperatorCode.SCREEN_DET, "detect_all", 8880),
+        (OperatorCode.VBAS, "teacher_behavior", 8981),
+    ],
+)
+def test_operator_control_http_lifecycle(
+    redis_registry: RedisOperatorRegistry,
+    tmp_path: Path,
+    operator_code: OperatorCode,
+    capability: str,
+    port: int,
+) -> None:
+    instance_id = f"{operator_code.value}-local"
+    service_url = f"http://127.0.0.1:{port}"
+    settings = PlatformSettings(
+        course_root=tmp_path / "course",
+        result_root=tmp_path / "result",
+        operator_registry_token=REGISTRY_HEADERS["X-Operator-Registry-Token"],
+        trusted_operator_service_urls={instance_id: service_url},
+    )
+    app = create_control_app(operator_registry=redis_registry, settings=settings)
+    lease_url = "/internal/operator-instances/lease"
+    lease_request = {"capability": capability, "ttl_seconds": 30}
+    with TestClient(app) as client:
+        registered = client.post(
+            "/api/operator-instances/register",
+            headers=REGISTRY_HEADERS,
+            json={
+                "operator_code": operator_code.value,
+                "instance_id": instance_id,
+                "service_url": service_url,
+                "capabilities": [capability],
+                "declared_capacity": 1,
+            },
+        )
+        assert registered.status_code == 201
+        assert client.post(lease_url, json=lease_request).status_code == 503
+        heartbeat = client.post(
+            "/api/operator-instances/heartbeat",
+            headers=REGISTRY_HEADERS,
+            json={"instance_id": instance_id, "inflight": 0, "model_ready": True},
+        )
+        assert heartbeat.status_code == 200
+        lease = client.post(lease_url, json=lease_request)
+        assert lease.status_code == 200
+        assert lease.json()["instance_id"] == instance_id
+        assert client.post(lease_url, json=lease_request).status_code == 503
+        online_request = {**lease_request, "capacity_pool": "online"}
+        assert client.post(lease_url, json=online_request).status_code == 503
+        release = client.post(
+            "/internal/operator-instances/release",
+            json={"lease_id": lease.json()["lease_id"]},
+        )
+        assert release.json()["status"] == "RELEASED"
+        online = client.post(lease_url, json=online_request)
+        assert online.status_code == 200
+        assert online.json()["capacity_pool"] == "online"
+        assert client.post(lease_url, json=lease_request).status_code == 503
 
 
 def test_release_publishes_capacity_pool_notification(

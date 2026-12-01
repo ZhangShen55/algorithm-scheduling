@@ -5,19 +5,31 @@ platform root, use the explicit workspace import path below; this prevents a
 bare top-level `tests` package from another checkout from shadowing the
 platform tests:
 
-## 离线 ASR 子模块与 Qwen 验证
+## 七算子子模块与联调验证
 
-从工作区根目录初始化 `asr_offline/`，再运行构建上下文门禁：
+从工作区根目录初始化七个算子的固定版本，再运行构建上下文门禁。私有子模块
+检出凭据和模型交付方式见部署手册。
 
 ```bash
-git submodule update --init --checkout asr_offline
+git submodule update --init --checkout --depth=1
 algorithm-scheduling-platform/deploy/scripts/verify-operator-build-contexts \
   --verify-git-clean-included --verify-registry-wheel
 ```
 
-在算子目录使用其文档中的 Conda 环境校验 `app.main:app` 和 HTTP 路由。目标 NVIDIA
-部署还需用独立 Qwen 服务跑通真实课程转写、词级时间戳兼容分支及并发请求，并记录
-Qwen 后端和算子配置。模拟 Qwen HTTP 的测试可验证集成流程和响应兼容性。
+构建检查使用独立检出，核对七个 gitlink、版本化 registry wheel、Compose 配置及错误提交
+和源文件改动的拒绝行为。修改子模块时先推送算子提交，再更新平台 gitlink。恢复上一次
+验收的平台提交并初始化子模块，可以恢复对应的源码组合。
+
+在各服务目录用平台 `.venv` 独立运行 `python -m pytest -q tests`。在算子目录
+用各自的 Conda 环境执行编译、入口导入和测试。使用隔离的本地 Redis 运行
+`tests/integration/test_redis_operator_registry.py`、
+`tests/integration/test_unified_capacity_cross_service.py` 和
+`tests/integration/test_online_capacity_limit.py`。这些用例覆盖注册、首次心跳、共享及独立
+容量池、租约释放，以及调度组件调用模拟推理的业务路径。
+
+目标 NVIDIA 部署需要 GPU 绑定、模型和真实媒体资产、可达的 Qwen 服务。真实推理、显存、
+并发、长任务和恢复证据在目标服务器单独采集。本地 Compose 解析和 Docker 构建上下文
+检查只覆盖交付配置和源码输入。
 
 ## 2026-09-07 VBas 充足供料吞吐基准本地门禁
 

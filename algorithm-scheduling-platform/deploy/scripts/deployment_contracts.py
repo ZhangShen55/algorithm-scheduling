@@ -717,10 +717,13 @@ def checkout_release(
                     _validate_identity_file(Path(submodule_identity))
                 )
             subprocess.run(
-                ["git", "-C", str(temporary), "submodule", "update", "--init", "--checkout"],
+                [
+                    "git", "-C", str(temporary), "submodule", "update", "--init", "--checkout",
+                    "--depth=1", "--jobs=4",
+                ],
                 check=True,
                 stdin=subprocess.DEVNULL,
-                timeout=120,
+                timeout=300,
                 env=submodule_environment,
             )
         os.rename(temporary, target)
