@@ -218,6 +218,7 @@ def test_online_ocr_enforces_body_and_decoded_size_before_leasing() -> None:
 @pytest.mark.asyncio
 async def test_online_capacity_client_renews_context_and_releases() -> None:
     calls: list[tuple[str, dict[str, object]]] = []
+    twice_renewed = asyncio.Event()
     expires_at = datetime.now(UTC) + timedelta(seconds=1)
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -236,6 +237,8 @@ async def test_online_capacity_client_renews_context_and_releases() -> None:
                 },
             )
         if request.url.path.endswith("/renew"):
+            if sum(path.endswith("/renew") for path, _ in calls) == 2:
+                twice_renewed.set()
             return httpx.Response(
                 200,
                 json={
@@ -267,7 +270,7 @@ async def test_online_capacity_client_renews_context_and_releases() -> None:
             work_context=context,
             renew_interval_seconds=0.01,
         ):
-            await asyncio.sleep(0.025)
+            await asyncio.wait_for(twice_renewed.wait(), timeout=1)
 
     assert calls[0] == (
         "/internal/operator-instances/lease",
