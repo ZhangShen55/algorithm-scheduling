@@ -639,6 +639,15 @@ def _validate_identity_file(path: Path) -> Path:
     return identity.resolve(strict=True)
 
 
+def _checkout_ssh_command(identity: Path) -> str:
+    return " ".join(
+        [
+            "ssh", "-F", "/dev/null", "-oBatchMode=yes", "-oIdentitiesOnly=yes",
+            "-oStrictHostKeyChecking=yes", "-i", shlex.quote(str(identity)),
+        ]
+    )
+
+
 def checkout_release(
     *,
     repository: str,
@@ -664,18 +673,7 @@ def checkout_release(
     temporary.chmod(0o700)
     environment = os.environ.copy()
     environment["GIT_TERMINAL_PROMPT"] = "0"
-    environment["GIT_SSH_COMMAND"] = " ".join(
-        [
-            "ssh",
-            "-F",
-            "/dev/null",
-            "-oBatchMode=yes",
-            "-oIdentitiesOnly=yes",
-            "-oStrictHostKeyChecking=yes",
-            "-i",
-            shlex.quote(str(identity)),
-        ]
-    )
+    environment["GIT_SSH_COMMAND"] = _checkout_ssh_command(identity)
     try:
         commands = (
             ["git", "init", "--quiet", str(temporary)],
@@ -712,12 +710,18 @@ def checkout_release(
         if completed.stdout.strip() != git_sha:
             raise DeploymentContractError("fixed commit checkout resolved to a different revision")
         if (temporary / ".gitmodules").is_file():
+            submodule_identity = environment.get("OPERATOR_SUBMODULE_IDENTITY_FILE")
+            submodule_environment = environment.copy()
+            if submodule_identity:
+                submodule_environment["GIT_SSH_COMMAND"] = _checkout_ssh_command(
+                    _validate_identity_file(Path(submodule_identity))
+                )
             subprocess.run(
                 ["git", "-C", str(temporary), "submodule", "update", "--init", "--checkout"],
                 check=True,
                 stdin=subprocess.DEVNULL,
                 timeout=120,
-                env=environment,
+                env=submodule_environment,
             )
         os.rename(temporary, target)
     except (OSError, subprocess.SubprocessError) as error:

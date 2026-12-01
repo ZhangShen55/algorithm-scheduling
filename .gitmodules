@@ -1,3 +1,28 @@
 [submodule "asr_offline"]
 	path = asr_offline
 	url = https://github.com/ZhangShen55/asr_nvidia.git
+	branch = platform/asr_offline
+[submodule "asr_online"]
+	path = asr_online
+	url = git@github.com:ZhangShen55/asr_online.git
+	branch = platform/asr_online
+[submodule "screen_det"]
+	path = screen_det
+	url = https://github.com/ZhangShen55/jy-algorithm-app-screen_det-server.git
+	branch = platform/screen_det
+[submodule "ocr"]
+	path = ocr
+	url = https://github.com/ZhangShen55/jy-algorithm-app-ocr-v6-service.git
+	branch = platform/ocr
+[submodule "facerec"]
+	path = facerec
+	url = https://github.com/ZhangShen55/FaceRec.git
+	branch = platform/facerec
+[submodule "ppt_slice"]
+	path = ppt_slice
+	url = git@github.com:ZhangShen55/jy-algorithm-ppt-server.git
+	branch = platform/ppt_slice
+[submodule "vbas"]
+	path = vbas
+	url = https://github.com/ZhangShen55/vbas.git
+	branch = platform/vbas

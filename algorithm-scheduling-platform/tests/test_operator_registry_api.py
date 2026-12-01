@@ -9,6 +9,7 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 
 from packages.platform_common.config import PlatformSettings
 from packages.platform_common.operator_registry import (
+    DEFAULT_CAPACITY_POOL,
     ActiveCapacityLease,
     CapacityLease,
     CapacityLeaseContextConflictError,
@@ -45,6 +46,7 @@ class FakeOperatorRegistry:
         *,
         inflight: int,
         model_ready: bool,
+        inflight_by_pool: dict[str, int] | None = None,
     ) -> OperatorInstance:
         try:
             return self.instances[instance_id]
@@ -63,6 +65,7 @@ class FakeOperatorRegistry:
         capability: str,
         ttl_seconds: int,
         work_context: WorkContext | None = None,
+        capacity_pool: str = DEFAULT_CAPACITY_POOL,
     ) -> CapacityLease:
         if self.no_capacity:
             raise CapacityUnavailableError(capability)
@@ -74,6 +77,7 @@ class FakeOperatorRegistry:
             service_url="http://127.0.0.1:19001",
             expires_at=datetime.now(UTC),
             work_context=work_context,
+            capacity_pool=capacity_pool,
         )
 
     def bind_lease_context(
@@ -153,8 +157,9 @@ class UnavailableOperatorRegistry:
         *,
         inflight: int,
         model_ready: bool,
+        inflight_by_pool: dict[str, int] | None = None,
     ) -> OperatorInstance:
-        del instance_id, inflight, model_ready
+        del instance_id, inflight, model_ready, inflight_by_pool
         self._raise()
 
     def unregister(self, instance_id: str) -> None:
@@ -173,8 +178,9 @@ class UnavailableOperatorRegistry:
         capability: str,
         ttl_seconds: int,
         work_context: WorkContext | None = None,
+        capacity_pool: str = DEFAULT_CAPACITY_POOL,
     ) -> CapacityLease:
-        del capability, ttl_seconds, work_context
+        del capability, ttl_seconds, work_context, capacity_pool
         self._raise()
 
     def bind_lease_context(
@@ -560,6 +566,7 @@ def test_capacity_lease_accepts_optional_work_context_without_breaking_legacy_re
         "task_id": None,
         "node_id": None,
         "item_id": None,
+        "capacity_pool": DEFAULT_CAPACITY_POOL,
     }
     assert registry.last_work_context == WorkContext(**context)
     _, contextual_record = next(

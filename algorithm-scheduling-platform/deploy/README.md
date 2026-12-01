@@ -205,10 +205,17 @@ operators: offline ASR, realtime ASR, OCR, VBas, face recognition and image qual
 The CPU profile runs three PPT Slice instances. `text_analysis/` is retained outside
 the platform and must not be built, registered, routed, leased or included in Smoke.
 
-Initialize the pinned ASR source from the workspace root with
-`git submodule update --init --checkout asr_offline`. Fixed release checkouts do this
-automatically. The ASR image records both the platform release SHA and its operator
+Initialize the seven pinned operator sources from the workspace root with
+`git submodule update --init --checkout`. Fixed release checkouts initialize them
+automatically. Every operator image records the platform release SHA and its operator
 source SHA under `com.seacraft.operator.source-revision`.
+
+Private ASR Online and PPT Slice submodules use SSH. When the platform Deploy Key
+cannot read them, export `OPERATOR_SUBMODULE_IDENTITY_FILE` with the path to a
+`0600` SSH identity that has read access to both. The fixed checkout uses it only for
+submodules. Supply the real FaceRec smoke image and course fixtures separately at
+the paths in the fixture manifest. Local fixtures and model assets stay outside
+the operator Git commits.
 
 The offline ASR GPU config expects a separate Qwen3-ASR inference service. The default
 Compose address is `http://host.docker.internal:8806`. Ensure it is reachable from

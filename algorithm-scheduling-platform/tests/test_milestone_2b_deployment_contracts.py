@@ -115,8 +115,9 @@ image_max_bytes = 52428800
 @pytest.mark.parametrize(
     ("field", "value", "expected_message"),
     [
-        ("MaxConcurrentBatches", 16, "TIAS.MaxConcurrentBatches"),
-        ("MaxQueueSize", 1, "TIAS.MaxQueueSize"),
+        ("MaxConcurrentOfflineBatches", 16, "TIAS.MaxConcurrentOfflineBatches"),
+        ("MaxConcurrentOnlineRequests", 1, "TIAS.MaxConcurrentOnlineRequests"),
+        ("MaxQueueOnlineSize", 1, "TIAS.MaxQueueOnlineSize"),
     ],
 )
 def test_operator_toml_contract_rejects_vbas_batch_capacity_drift(
@@ -125,7 +126,7 @@ def test_operator_toml_contract_rejects_vbas_batch_capacity_drift(
     value: int,
     expected_message: str,
 ) -> None:
-    expected = 1024 if field == "MaxConcurrentBatches" else 0
+    expected = 2 if field == "MaxConcurrentOfflineBatches" else 24
     config = tmp_path / "vbas.toml"
     config.write_text(
         """
@@ -139,8 +140,9 @@ max_concurrent_requests = 1024
 require_gpu = true
 
 [TIAS]
-MaxConcurrentBatches = 1024
-MaxQueueSize = 0
+MaxConcurrentOfflineBatches = 2
+MaxConcurrentOnlineRequests = 24
+MaxQueueOnlineSize = 24
 """.replace(f"{field} = {expected}", f"{field} = {value}"),
         encoding="utf-8",
     )
@@ -355,8 +357,9 @@ def test_release_entrypoints_consume_the_shared_contract_module() -> None:
     assert "deployment_contracts import" in build_contexts
 
 
+@pytest.mark.parametrize("with_submodule_identity", [False, True])
 def test_checkout_release_initializes_pinned_operator_submodule(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, with_submodule_identity: bool,
 ) -> None:
     def git(directory: Path, *args: str) -> str:
         return subprocess.check_output(
@@ -387,6 +390,12 @@ def test_checkout_release_initializes_pinned_operator_submodule(
     identity = tmp_path / "deploy-key"
     identity.write_text("test-only-key", encoding="utf-8")
     identity.chmod(0o600)
+    monkeypatch.delenv("OPERATOR_SUBMODULE_IDENTITY_FILE", raising=False)
+    if with_submodule_identity:
+        submodule_identity = tmp_path / "submodule key"
+        submodule_identity.write_text("test-only-submodule-key", encoding="utf-8")
+        submodule_identity.chmod(0o600)
+        monkeypatch.setenv("OPERATOR_SUBMODULE_IDENTITY_FILE", str(submodule_identity))
     destination = tmp_path / "release"
     subprocess.run(
         [
