@@ -353,3 +353,53 @@ def test_release_entrypoints_consume_the_shared_contract_module() -> None:
     assert "deployment_contracts.py" in preflight
     assert "deployment_contracts.py" in build_images
     assert "deployment_contracts import" in build_contexts
+
+
+def test_checkout_release_initializes_pinned_operator_submodule(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def git(directory: Path, *args: str) -> str:
+        return subprocess.check_output(
+            ["git", "-c", "user.name=Release Test", "-c", "user.email=test@example.invalid", *args],
+            cwd=directory,
+            text=True,
+        ).strip()
+
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    operator = tmp_path / "operator"
+    operator.mkdir()
+    git(operator, "init", "--quiet")
+    operator_file = operator / "README.md"
+    operator_file.write_text("pinned revision\n", encoding="utf-8")
+    git(operator, "add", "README.md")
+    git(operator, "commit", "--quiet", "-m", "Pinned")
+    pinned = git(operator, "rev-parse", "HEAD")
+
+    platform = tmp_path / "platform"
+    platform.mkdir()
+    git(platform, "init", "--quiet")
+    git(platform, "submodule", "add", "--quiet", operator.as_uri(), "asr_offline")
+    git(platform, "commit", "--quiet", "-m", "Pin offline ASR")
+
+    operator_file.write_text("new revision\n", encoding="utf-8")
+    git(operator, "commit", "--quiet", "-am", "Advance operator repository")
+
+    identity = tmp_path / "deploy-key"
+    identity.write_text("test-only-key", encoding="utf-8")
+    identity.chmod(0o600)
+    destination = tmp_path / "release"
+    subprocess.run(
+        [
+            str(CHECKOUT_RELEASE),
+            "--repository", platform.as_uri(),
+            "--git-sha", git(platform, "rev-parse", "HEAD"),
+            "--destination", str(destination),
+            "--identity-file", str(identity),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+    checkout = destination / "asr_offline"
+    assert git(checkout, "rev-parse", "HEAD") == pinned
+    assert (checkout / "README.md").read_text(encoding="utf-8") == "pinned revision\n"

@@ -37,6 +37,10 @@ Do not reintroduce that orchestration, aggregation or database-writing logic int
 
 The platform selects registered VBas instances and owns all course-level visual orchestration. VBas remains frame inference only. The four deployable platform services live at the workspace root. Shared packages, migrations, deployment definitions, cross-service tests and Harness remain under `algorithm-scheduling-platform/`; its `AGENTS.md` defines their service boundaries and evidence requirements.
 
+`asr_offline/` is a Git submodule of `ZhangShen55/asr_nvidia`. Initialize it with
+`git submodule update --init --checkout asr_offline` after selecting the platform revision. Make
+operator changes in the submodule repository and update the platform pin to a published commit.
+
 ## Required Layout
 
 Every operator and root-level platform service exposes a real Python package named `app` and an application object at `app.main:app`. Use this startup shape for local and container execution:

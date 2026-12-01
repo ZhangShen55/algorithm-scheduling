@@ -205,6 +205,17 @@ operators: offline ASR, realtime ASR, OCR, VBas, face recognition and image qual
 The CPU profile runs three PPT Slice instances. `text_analysis/` is retained outside
 the platform and must not be built, registered, routed, leased or included in Smoke.
 
+Initialize the pinned ASR source from the workspace root with
+`git submodule update --init --checkout asr_offline`. Fixed release checkouts do this
+automatically. The ASR image records both the platform release SHA and its operator
+source SHA under `com.seacraft.operator.source-revision`.
+
+The offline ASR GPU config expects a separate Qwen3-ASR inference service. The default
+Compose address is `http://host.docker.internal:8806`. Ensure it is reachable from
+the ASR containers and serves `/v1/models`, or export `ASR_OFFLINE_QWEN_BASE_URL`
+before starting the operator profile. All three replicas share that backend by default.
+Measure its capacity before increasing the per-instance limits.
+
 Every image used by this compose file must include the lightweight
 `algorithm-operator-registry-client` distribution so that the operator can import
 `packages.operator_registry_client`. Rebuild, validate and stage the exact wheel into

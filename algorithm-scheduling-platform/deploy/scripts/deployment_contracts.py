@@ -711,6 +711,14 @@ def checkout_release(
         )
         if completed.stdout.strip() != git_sha:
             raise DeploymentContractError("fixed commit checkout resolved to a different revision")
+        if (temporary / ".gitmodules").is_file():
+            subprocess.run(
+                ["git", "-C", str(temporary), "submodule", "update", "--init", "--checkout"],
+                check=True,
+                stdin=subprocess.DEVNULL,
+                timeout=120,
+                env=environment,
+            )
         os.rename(temporary, target)
     except (OSError, subprocess.SubprocessError) as error:
         raise DeploymentContractError(

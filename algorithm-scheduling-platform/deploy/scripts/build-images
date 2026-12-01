@@ -80,6 +80,10 @@ while IFS=$'\t' read -r context_name dockerfile_name image_repository; do
     --tag "$image_ref" \
     --label "org.opencontainers.image.revision=${git_sha}"
   )
+  source_commit="$(git -C "$workspace_root" ls-tree HEAD -- "$context_name" | awk '$1 == "160000" {print $3}')"
+  if [[ -n "$source_commit" ]]; then
+    build_arguments+=(--label "com.seacraft.operator.source-revision=${source_commit}")
+  fi
   if [[ "$context_name" == "ocr" ]]; then
     build_arguments+=(
       --secret "id=ocr_model_manifest,src=${ocr_model_manifest}"
@@ -100,6 +104,12 @@ PY
     --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image_ref")"
   [[ "$inspected_revision" == "$git_sha" ]] || fail \
     "image ${image_ref} revision label is ${inspected_revision}; expected ${git_sha}"
+  if [[ -n "$source_commit" ]]; then
+    inspected_source_commit="$(docker image inspect \
+      --format '{{index .Config.Labels "com.seacraft.operator.source-revision"}}' "$image_ref")"
+    [[ "$inspected_source_commit" == "$source_commit" ]] || fail \
+      "image ${image_ref} operator revision does not match ${source_commit}"
+  fi
   inspected_architecture="$(docker image inspect --format '{{.Architecture}}' "$image_ref")"
   "$deployment_contracts" architecture \
     --host x86_64 --image-architecture "$inspected_architecture" || exit 1

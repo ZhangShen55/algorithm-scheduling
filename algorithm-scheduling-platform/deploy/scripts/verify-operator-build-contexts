@@ -369,6 +369,34 @@ def _validate_git_inputs(
         "-z",
         "--",
     )
+    for context_name, _, _ in matrix:
+        entry = next(
+            iter(_git_paths(workspace_root, "ls-tree", "-z", "HEAD", "--", context_name)),
+            "",
+        )
+        metadata = entry.partition("\t")[0].split()
+        if not metadata or metadata[0] != "160000":
+            continue
+        expected = metadata[2]
+        context = workspace_root / context_name
+        completed = subprocess.run(
+            ["git", "-C", str(context), "rev-parse", "HEAD", "--show-toplevel"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        revision, checkout_root = completed.stdout.splitlines()
+        if Path(checkout_root).resolve() != context.resolve() or revision != expected:
+            raise GateError(f"{context_name} submodule must be checked out at {expected}")
+        dirty.update(
+            f"{context_name}/{path}"
+            for path in _git_paths(context, "diff", "--name-only", "-z", "HEAD", "--")
+        )
+        untracked.update(
+            f"{context_name}/{path}"
+            for path in _git_paths(context, "ls-files", "--others", "-z", "--")
+        )
     included = _included_operator_paths(workspace_root, matrix)
     deleted_included = _deleted_included_operator_paths(workspace_root, matrix, dirty)
     wheel_source_root = "algorithm-scheduling-platform/packages/operator_registry_client/"

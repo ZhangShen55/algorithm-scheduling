@@ -5,6 +5,20 @@ platform root, use the explicit workspace import path below; this prevents a
 bare top-level `tests` package from another checkout from shadowing the
 platform tests:
 
+## 离线 ASR 子模块与 Qwen 验证
+
+从工作区根目录初始化 `asr_offline/`，再运行构建上下文门禁：
+
+```bash
+git submodule update --init --checkout asr_offline
+algorithm-scheduling-platform/deploy/scripts/verify-operator-build-contexts \
+  --verify-git-clean-included --verify-registry-wheel
+```
+
+在算子目录使用其文档中的 Conda 环境校验 `app.main:app` 和 HTTP 路由。目标 NVIDIA
+部署还需用独立 Qwen 服务跑通真实课程转写、词级时间戳兼容分支及并发请求，并记录
+Qwen 后端和算子配置。模拟 Qwen HTTP 的测试可验证集成流程和响应兼容性。
+
 ## 2026-09-07 VBas 充足供料吞吐基准本地门禁
 
 本节对应

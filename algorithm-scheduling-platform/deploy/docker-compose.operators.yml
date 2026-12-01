@@ -47,6 +47,7 @@ x-asr-offline-environment: &asr-offline-environment
   OPERATOR_PORT: "8083"
   PORT: "8083"
   CONFIG_PATH: /config.toml
+  ASR_OFFLINE_QWEN_BASE_URL: ${ASR_OFFLINE_QWEN_BASE_URL:-http://host.docker.internal:8806}
 
 x-asr-online-environment: &asr-online-environment
   <<: *operator-environment
@@ -84,6 +85,8 @@ x-ppt-slice-environment: &ppt-slice-environment
 x-asr-offline: &asr-offline
   <<: *operator-common
   image: ${ASR_OFFLINE_IMAGE:-seacraft-asr-offline:v1.0_260812}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
   volumes:
     - {type: bind, source: "${COURSE_ROOT:-/data/course}", target: /data/course}
     - {type: bind, source: "${RESULT_ROOT:-/data/result}", target: /data/result}

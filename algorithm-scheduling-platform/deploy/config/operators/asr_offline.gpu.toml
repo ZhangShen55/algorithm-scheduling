@@ -74,3 +74,26 @@ enable_standalone_number = true
 enable_0_to_9 = false
 remove_interjections = true
 failure_mode = "passthrough"
+
+[qwen_asr]
+# Qwen 推理由宿主机上独立的服务提供，可用 ASR_OFFLINE_QWEN_BASE_URL 覆盖。
+enabled = true
+base_url = "http://host.docker.internal:8806"
+# 留空时在启动阶段从后端发现模型。
+model = ""
+# 总音频容量和增强音频容量与平台的实例容量对齐。
+audio_concurrency = 4
+audio_spk_emo_concurrency = 4
+segment_concurrency = 4
+request_concurrency = 16
+
+[vad]
+# 用 CPU 做片段检测，避免占用推理设备的显存。
+vad_device = ["cpu", "cpu"]
+vad_max_single_segment_time_ms = 12000
+vad_max_end_silence_time_ms = 800
+
+[model_device_pool]
+# 每个容器可见的 GPU 编号统一为 0。
+speech_campplus_devices = ["cuda:0"]
+emotion2vec_devices = ["cuda:0"]
